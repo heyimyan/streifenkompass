@@ -5,7 +5,7 @@ Version 1.2.2 · Datenstand 07.12.2026 · Tatbestände aus dem KBA-Tatbestandska
 
 ## 1. Auf dem iPhone installieren
 
-1. Die Adresse in **Safari** öffnen.
+1. Die Adresse (https://heyimyan.github.io/streifenkompass) in **Safari** öffnen.
 2. Unten auf **Teilen** (Quadrat mit Pfeil nach oben) tippen.
 3. **„Zum Home-Bildschirm“** → **Hinzufügen**.
 4. App einmal mit Internet öffnen – danach funktioniert sie auch **offline**.
