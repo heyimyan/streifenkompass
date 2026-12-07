@@ -1,6 +1,6 @@
 /* StreifenKompass Service Worker – Offline-Betrieb und automatische Updates.
    Bei jeder neuen Version VERSION erhöhen: Das iPhone lädt dann beim nächsten Start mit Netz alles neu. */
-var VERSION = 'sk-1.2.0-20261207';
+var VERSION = 'sk-1.2.2-20261207';
 var FILES = ['./', 'index.html', 'app.css', 'app.js', 'data.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', function (e) {

@@ -195,7 +195,7 @@
   function vTempoCat(c) {
     var ort = LS.get('tempoOrt', 'io');
     var h = nav('Tatbestände', '#/') + '<div class="htitle">' + icon(c.i, c.c, 34) + '<span class="t">' + esc(c.n) + '</span><span class="cnt">Pkw</span></div>' +
-      '<div class="seg"><button data-ort="io" class="' + (ort === 'io' ? 'on' : '') + '">Innerorts</button><button data-ort="ao" class="' + (ort === 'ao' ? 'on' : '') + '">Außerorts</button></div>' +
+      '<div class="seg ort"><button data-ort="io" class="' + (ort === 'io' ? 'on' : '') + '">Innerorts</button><button data-ort="ao" class="' + (ort === 'ao' ? 'on' : '') + '">Außerorts</button></div>' +
       '<div class="hint"><b>Hinweis</b>' + esc(c.h) + '</div>' +
       '<div class="list">' + tp[ort].map(function (pair, i) { return row(pair[0], false, tp.bands[i] + ' km/h zu schnell'); }).join('') + '</div>' +
       '<div class="btnrow"><button class="btn" data-go="#/rechner">Zum Tempo-Rechner</button></div>';
@@ -233,10 +233,10 @@
   function vRechner() {
     var st = LS.get('rech', { ort: 'io', art: 'z', lim: 50, v: '', tol: 'auto' });
     var h = '<div class="big"><div class="bigtitle">Tempo-Rechner</div><div class="stand">Pkw und Krad · BKat Nr. 11.3</div></div>' +
-      '<div class="seg"><button data-k="ort" data-v="io">Innerorts</button><button data-k="ort" data-v="ao">Außerorts</button></div>' +
+      '<div class="seg ort"><button data-k="ort" data-v="io">Innerorts</button><button data-k="ort" data-v="ao">Außerorts</button></div>' +
       '<div class="seg"><button data-k="art" data-v="z">Schild (Z. 274)</button><button data-k="art" data-v="p">Ohne Schild (§ 3)</button></div>' +
-      '<div class="inputs"><div class="inp"><label for="lim">Erlaubt km/h</label><input id="lim" type="number" inputmode="numeric" min="5" max="200" value="' + esc(st.lim) + '"></div>' +
-      '<div class="inp"><label for="vv">Gemessen km/h</label><input id="vv" type="number" inputmode="numeric" min="0" max="400" placeholder="–" value="' + esc(st.v) + '"></div></div>' +
+      '<div id="rech" class="rech"><div class="inputs"><div class="inp"><label for="lim">Erlaubt km/h</label><input id="lim" type="number" inputmode="numeric" min="5" max="200" value="' + esc(st.lim) + '"></div>' +
+      '<div class="inp"><label for="vv">Gemessen km/h</label><input id="vv" type="number" inputmode="numeric" min="0" max="400" placeholder="–" value="' + esc(st.v) + '"></div></div></div>' +
       '<div class="seg"><button data-k="tol" data-v="auto">Toleranz abziehen</button><button data-k="tol" data-v="none">Schon abgezogen</button></div>' +
       '<div id="out"></div>' +
       '<div class="foot">Toleranz hier: 3 km/h bis 100 km/h, darüber 3 % (aufgerundet). Maßgeblich ist der Abzug des konkreten Messverfahrens laut Bedienungsanleitung/Zulassung. Kfz über 3,5 t, Busse und Gespanne (BKat 11.1, 11.2) sind nicht im Rechner.</div>';
@@ -245,6 +245,7 @@
       $view.querySelectorAll('.seg button').forEach(function (b) { b.classList.toggle('on', st[b.getAttribute('data-k')] === b.getAttribute('data-v')); });
       LS.set('rech', st);
       var lim = parseInt(st.lim, 10), v = parseInt(st.v, 10), out = document.getElementById('out');
+      document.getElementById('rech').className = 'rech ' + st.ort;
       if (!(lim > 0) || !(v > 0)) { out.innerHTML = '<div class="empty">Gemessene Geschwindigkeit eingeben</div>'; return; }
       var tol = st.tol === 'auto' ? (v <= 100 ? 3 : Math.ceil(v * 0.03)) : 0;
       var vw = v - tol, over = vw - lim;
@@ -252,7 +253,7 @@
       if (over <= 0) { out.innerHTML = x + '<div class="empty">Keine Überschreitung nach Toleranzabzug.</div>'; return; }
       var idx = 0; while (over > tp.max[idx]) idx++;
       var nr = tp[st.ort][idx][st.art === 'z' ? 0 : 1], t = TB[nr];
-      x += '<div class="result"><div class="rtop"><span>TB-Nr.<b>' + nr + '</b></span><button class="copy" id="cp2">' + UI.COPY + ' Kopieren</button></div>' +
+      x += '<div class="result ' + st.ort + '"><div class="ortpill">' + (st.ort === 'io' ? 'Innerorts' : 'Außerorts') + '</div><div class="rtop"><span>TB-Nr.<b>' + nr + '</b></span><button class="copy" id="cp2">' + UI.COPY + ' Kopieren</button></div>' +
         '<div class="kpis"><div class="kpi"><div class="kv">' + eur(t.e) + '</div><div class="kl">Regelsatz</div></div><div class="kpi"><div class="kv">' + t.p + '</div><div class="kl">Punkte</div></div><div class="kpi"><div class="kv">' + (t.v || '–') + '</div><div class="kl">Fahrverbot</div></div></div>' +
         '<div class="rfoot">BKat ' + esc(t.b) + ' · Stufe ' + esc(tp.bands[idx]) + ' km/h · ' + (st.ort === 'io' ? 'innerorts' : 'außerorts') + (t.f ? ' · Probezeit: A-Verstoß' : '') + '</div></div>' +
         '<div class="btnrow"><button class="btn ghost" data-go="#/tb/' + nr + '">Amtlichen Text anzeigen</button></div>';
@@ -447,6 +448,11 @@
   })();
 
   // ---------- Service Worker (Offline + Updates)
+  /* Zoom sperren (iOS Safari ignoriert user-scalable=no teilweise) */
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').then(function (reg) {
       reg.update();

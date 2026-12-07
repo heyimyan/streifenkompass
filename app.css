@@ -11,7 +11,8 @@ html.dark{
   --tab:rgba(40,40,44,.8)
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg);color:var(--text)}
+html,body{background:var(--bg);color:var(--text);touch-action:pan-x pan-y;overscroll-behavior:none}
+button,a,input,.lk{touch-action:manipulation}
 body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Inter,system-ui,sans-serif;font-size:16px;line-height:1.3;-webkit-text-size-adjust:100%;font-feature-settings:"tnum" 1;min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 a{color:var(--blue);text-decoration:none}
@@ -184,3 +185,19 @@ html.dark #tabbar{box-shadow:0 8px 28px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,25
 .lk{width:100%;text-align:left}
 input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-search-decoration{-webkit-appearance:none;display:none}
 .tag.hi{background:var(--hint);color:var(--blue)}
+
+/* Tempo: Innerorts gelb (wie Ortstafel Z. 310), Außerorts grün */
+:root{--io:#FFCC00;--iotx:#1C1C1E;--ao:#28A745;--aotx:#fff}
+.seg.ort{font-size:16px;font-weight:700;padding:3px;border-radius:12px}
+.seg.ort button{padding:12px 2px;border-radius:10px;transition:background .15s,color .15s}
+.seg.ort button.on[data-v=io],.seg.ort button.on[data-ort=io]{background:var(--io);color:var(--iotx);box-shadow:0 2px 8px rgba(255,204,0,.45)}
+.seg.ort button.on[data-v=ao],.seg.ort button.on[data-ort=ao]{background:var(--ao);color:var(--aotx);box-shadow:0 2px 8px rgba(40,167,69,.45)}
+.rech{margin:0 16px 10px;border-radius:16px;padding:8px 0 0;border:2px solid transparent;transition:border-color .15s,background .15s}
+.rech .inputs{margin:2px 8px 8px}
+.rech.io{border-color:var(--io);background:rgba(255,204,0,.10)}
+.rech.ao{border-color:var(--ao);background:rgba(40,167,69,.10)}
+.result.io{border-top:6px solid var(--io)}
+.result.ao{border-top:6px solid var(--ao)}
+.ortpill{display:inline-block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;padding:3px 9px;border-radius:7px;margin:0 4px 8px}
+.result.io .ortpill{background:var(--io);color:var(--iotx)}
+.result.ao .ortpill{background:var(--ao);color:var(--aotx)}
