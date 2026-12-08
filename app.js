@@ -28,14 +28,7 @@
     var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 1500);
   }
-  function copy(txt) {
-    var done = function () { toast('TB ' + txt + ' kopiert'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback); else fallback();
-    function fallback() {
-      var ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Kopieren nicht möglich'); } document.body.removeChild(ta);
-    }
-  }
+  function copy(txt) { copyText(txt, 'TB ' + txt + ' kopiert'); }
   // Variante aus dem amtlichen Text ableiten (für Steigerungen)
   function variant(t) {
     var s = t.t, v = [];
@@ -63,6 +56,19 @@
       g.s.forEach(function (s) { if (!LABEL[s]) { LABEL[s] = g.l; CATOF[s] = c.id; } });
     });
   });
+  // ---------- Gültigkeit nach Datum (automatische Umstellung, z. B. E-Scooter ab 01.03.2027)
+  var HEUTE = (function () { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
+  function inRange(g) { return !g || ((!g[0] || HEUTE >= g[0]) && (!g[1] || HEUTE <= g[1])); }
+  function valid(nr) { return inRange(D.gueltig && D.gueltig[nr]); }
+  function neueRegelnGeladen(ab) { var G = D.gueltig || {}; return Object.keys(G).some(function (n) { return G[n][0] && G[n][0] >= ab; }); }
+  D.cats.forEach(function (c) {
+    if (c.h2 && HEUTE >= c.h2[0]) c.h = c.h2[1];
+    if (!c.g) return;
+    c.g = c.g.filter(function (g) { return valid(g.m); });
+    c.g.forEach(function (g) { g.s = g.s.filter(valid); });
+  });
+  D.check.forEach(function (c) { c.items = c.items.filter(function (it) { return inRange(it[2]); }); });
+  if (D.kab) D.kab.forEach(function (s) { s.i = s.i.filter(function (it) { return inRange(it[2]); }); });
   var tp = D.tempo;
   tp.io.forEach(function (pair, i) { LABEL[pair[0]] = 'Tempo innerorts ' + tp.bands[i] + ' km/h (Z. 274)'; LABEL[pair[1]] = 'Tempo innerorts ' + tp.bands[i] + ' km/h (§ 3 StVO)'; CATOF[pair[0]] = CATOF[pair[1]] = 'tempo'; });
   tp.ao.forEach(function (pair, i) { LABEL[pair[0]] = 'Tempo außerorts ' + tp.bands[i] + ' km/h (Z. 274)'; LABEL[pair[1]] = 'Tempo außerorts ' + tp.bands[i] + ' km/h (§ 3 StVO)'; CATOF[pair[0]] = CATOF[pair[1]] = 'tempo'; });
@@ -88,7 +94,7 @@
   function row(nr, isSub, label) {
     var t = TB[nr];
     var lbl = label || shortOf(nr, isSub);
-    return '<button class="row" data-go="#/tb/' + nr + '"><div class="rl"><div class="tb">' + nr + '</div><div class="tt">' + (isSub ? '<span class="vtag">' + esc(lbl) + '</span>' : esc(lbl)) + '</div></div>' +
+    return '<button class="row" data-go="#/tb/' + nr + '"><div class="rl"><div class="tb">' + nr + newTag('#/tb/' + nr) + '</div><div class="tt">' + (isSub ? '<span class="vtag">' + esc(lbl) + '</span>' : esc(lbl)) + '</div></div>' +
       '<div class="rr"><div class="eur">' + eur(t.e) + '</div>' + badges(t) + '</div></button>';
   }
   function groupRow(g, openSet) {
@@ -124,19 +130,30 @@
     input.addEventListener('input', function () { drawResults(input.value); document.getElementById('qx').hidden = !input.value; history.replaceState(null, '', input.value ? '#/?q=' + encodeURIComponent(input.value) : '#/'); });
     document.getElementById('qx').addEventListener('click', function (e) { e.preventDefault(); input.value = ''; input.dispatchEvent(new Event('input')); input.focus(); });
     drawResults(q || '');
+    document.getElementById('res').addEventListener('click', function (e) { if (e.target.closest('[data-go]') && input.value.trim()) addRecent(input.value); });
     function drawResults(q) {
       var r = document.getElementById('res');
       if (!q.trim()) {
         var x = '';
+        if (LS.get('seenVer', '') !== D.version) x += '<div class="newsbar"><button data-go="#/neu"><b>Neu in Version ' + esc(D.version) + '</b><small>' + D.log[0][2].length + ' Neuerungen – ansehen</small></button><button class="nx" id="nbx" aria-label="Ausblenden">✕</button></div>';
+        x += '<div class="quick"><button data-go="#/kontrolle">' + icon('auto', '#0A63D9', 30) + '<span>Verkehrs&shy;kontrolle' + newTag('#/kontrolle') + '<small>Schritt für Schritt</small></span></button><button data-go="#/waffen">' + icon('messer', '#3A3A3C', 30) + '<span>Waffenrecht' + newTag('#/waffen') + '<small>Einstufung per Fragen</small></span></button></div>';
+        var rc = recents();
+        if (rc.length) x += '<div class="sect">Letzte Suchen</div><div class="chips">' + rc.map(function (r) { return '<button class="chip" data-q="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '<button class="chip clr" id="rclr">Löschen</button></div>';
         if (f.length) x += '<div class="sect">Favoriten</div><div class="favs">' + f.map(function (n) { return '<button class="fav" data-go="#/tb/' + n + '"><div class="tb">' + n + '</div><div class="ft">' + esc(fullLabel(n)) + '</div><div class="fe">' + eur(TB[n].e) + '</div></button>'; }).join('') + '</div>';
         x += '<div class="sect">Kategorien</div><div class="grid">' + D.cats.map(function (c) {
           var n = c.tempo ? 20 : c.g.reduce(function (a, g) { return a + 1 + g.s.length; }, 0);
           return '<button class="cat" data-go="#/kat/' + c.id + '">' + icon(c.i, c.c, 34) + '<span>' + esc(c.n) + '<br><small>' + n + ' TB</small></span></button>';
         }).join('') + '</div>' + footer();
-        r.innerHTML = x; return;
+        r.innerHTML = x;
+        r.querySelectorAll('[data-q]').forEach(function (b) { b.addEventListener('click', function () { input.value = b.getAttribute('data-q'); input.dispatchEvent(new Event('input')); }); });
+        var rcl = document.getElementById('rclr'); if (rcl) rcl.addEventListener('click', function () { LS.set('recent', []); drawResults(''); });
+        var nbx = document.getElementById('nbx'); if (nbx) nbx.addEventListener('click', function () { LS.set('seenVer', D.version); drawResults(''); });
+        return;
       }
-      var hits = search(q), topics = searchTopics(q), top = '';
-      if (topics.length) top = '<div class="grp">Spezialrecht &amp; Straftaten</div><div class="list">' + topics.slice(0, 8).map(function (x) { return '<button class="lk" data-go="' + x.href + '"><div><b>' + esc(x.t) + '</b><small>' + esc(x.s) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>';
+      var hits = search(q), topics = searchTopics(q), top = '', fix = null;
+      if (!hits.length && !topics.length) { fix = correct(q); if (fix) { hits = search(fix); topics = searchTopics(fix); } }
+      if (fix && (hits.length || topics.length)) top = '<div class="hint"><b>Ähnliche Treffer</b>Kein genauer Treffer für „' + esc(q) + '“ – Tippfehler berücksichtigt.</div>';
+      if (topics.length) top += '<div class="grp">Spezialrecht &amp; Straftaten</div><div class="list">' + topics.slice(0, 8).map(function (x) { return '<button class="lk" data-go="' + x.href + '"><div><b>' + esc(x.t) + '</b><small>' + esc(x.s) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>';
       r.innerHTML = top + (hits.length ? '<div class="grp">' + hits.length + ' Treffer</div><div class="list">' + hits.slice(0, 60).map(function (n) { return row(n, false, fullLabel(n)); }).join('') + '</div>' + (hits.length > 60 ? '<div class="foot">Nur die ersten 60 Treffer – Suche verfeinern.</div>' : '')
         : (topics.length ? '' : '<div class="empty">Kein Treffer in der App.<br><small>Die App enthält eine Auswahl häufiger Tatbestände. Vollständig: KBA-Tatbestandskatalog.</small></div>'));
     }
@@ -152,9 +169,9 @@
   function search(q) {
     if (!IDX) buildIdx();
     var words = norm(q).split(/\s+/).filter(Boolean);
-    var res = IDX.filter(function (x) { return words.every(function (w) { return x.s.indexOf(w) >= 0; }); });
+    var res = IDX.filter(function (x) { return matchAll(words, x.s); });
     res.sort(function (a, b) { var p = function (x) { return (x.n.indexOf(q.trim()) === 0 ? 0 : 2) + (LABEL[x.n] && norm(LABEL[x.n]).indexOf(words[0]) >= 0 ? 0 : 1); }; return p(a) - p(b) || a.n.localeCompare(b.n); });
-    return res.map(function (x) { return x.n; });
+    return res.filter(function (x) { return valid(x.n) || x.n === q.trim(); }).map(function (x) { return x.n; });
   }
   var TIDX = null;
   function searchTopics(q) {
@@ -170,7 +187,7 @@
     }
     var words = norm(q).split(/\s+/).filter(function (w) { return w.length > 1; });
     if (!words.length || /^\d+$/.test(q.trim())) return [];
-    return TIDX.filter(function (x) { return words.every(function (w) { return x.x.indexOf(w) >= 0; }); });
+    return TIDX.filter(function (x) { return matchAll(words, x.x); });
   }
   function footer() {
     return '<div class="foot">Datenstand ' + fmtDate(D.stand) + ' · Version ' + esc(D.version) + '<br>Private Nachschlagehilfe – keine amtliche Anwendung. Maßgeblich sind die amtlichen Texte und Weisungen. <a href="#/rechtsstand">Rechtsstand &amp; Quellen</a></div>';
@@ -223,6 +240,13 @@
       var all = [go.g.m].concat(go.g.s).filter(function (x) { return x !== nr; });
       h += '<div class="grp">' + (isSub ? 'Grundtatbestand & weitere Steigerungen' : 'Steigerungen') + '</div><div class="list">' + all.map(function (x) { return row(x, x !== go.g.m, x === go.g.m ? go.g.l : null); }).join('') + '</div>';
     }
+    var gv = D.gueltig && D.gueltig[nr];
+    if (gv && gv[1] && HEUTE > gv[1]) h += '<div class="warn"><b>Nicht mehr gültig</b>Diese TB-Nr. galt bis ' + fmtDate(gv[1]) + '.' + (D.ersatz && D.ersatz[nr] ? ' Neu: ' + D.ersatz[nr].map(function (n) { return '<a href="#/tb/' + n + '">' + n + '</a>'; }).join(', ') : '') + '</div>';
+    if (gv && gv[0] && HEUTE < gv[0]) h += '<div class="hint"><b>Gilt erst ab ' + fmtDate(gv[0]) + '</b>Bis dahin die bisherige TB-Nr. verwenden. Die App stellt am ' + fmtDate(gv[0]) + ' automatisch um.</div>';
+    if (D.tbn && D.tbn[nr] && !(gv && gv[1] && HEUTE > gv[1])) h += '<div class="hint"><b>Hinweis</b>' + esc(D.tbn[nr]) + '</div>';
+    var tps = topicsForTb(nr);
+    if (tps.length) h += '<div class="grp">Passt auch zu</div>' + topicLinks(tps, 'Ahndung');
+    if (t.p) h += '<div class="btnrow"><button class="btn ghost" data-go="#/rechner/punkte?tb=' + nr + '">Punkte-Assistent: ' + t.p + ' Punkt' + (t.p === 1 ? '' : 'e') + ' – was folgt?</button></div>';
     if (/\*\)|\+\)|#/.test(t.t)) h += '<div class="foot">Platzhalter im amtlichen Text: *) bzw. +) und #…# werden im Anzeigenvordruck konkretisiert (z. B. Gerät, behinderte Person, Messwert).</div>';
     h += '<div class="foot">Quelle: ' + esc(D.kba) + '. Regelsätze gelten für fahrlässige Begehung und gewöhnliche Tatumstände (§ 1 Abs. 2 BKatV).</div>';
     $view.innerHTML = h;
@@ -232,7 +256,7 @@
 
   function vRechner() {
     var st = LS.get('rech', { ort: 'io', art: 'z', lim: 50, v: '', tol: 'auto' });
-    var h = '<div class="big"><div class="bigtitle">Tempo-Rechner</div><div class="stand">Pkw und Krad · BKat Nr. 11.3</div></div>' +
+    var h = rechnerHead('tempo') + '<div class="stand2">Tempo-Rechner · Pkw und Krad · BKat Nr. 11.3</div>' +
       '<div class="seg ort"><button data-k="ort" data-v="io">Innerorts</button><button data-k="ort" data-v="ao">Außerorts</button></div>' +
       '<div class="seg"><button data-k="art" data-v="z">Schild (Z. 274)</button><button data-k="art" data-v="p">Ohne Schild (§ 3)</button></div>' +
       '<div id="rech" class="rech"><div class="inputs"><div class="inp"><label for="lim">Erlaubt km/h</label><input id="lim" type="number" inputmode="numeric" min="5" max="200" value="' + esc(st.lim) + '"></div>' +
@@ -269,7 +293,7 @@
 
   function vStrafList() {
     var h = '<div class="big"><div class="bigtitle">Straftaten</div><div class="stand">Strafrahmen &amp; Merkmale · geprüft ' + fmtDate(D.stand) + '</div></div><div class="list">' +
-      D.straf.map(function (s) { return '<button class="lk" data-go="#/straf/' + s.id + '"><div><b>' + esc(s.para) + '</b> ' + esc(s.title) + '<small>' + esc(s.strafe) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>' + footer();
+      D.straf.map(function (s) { return '<button class="lk" data-go="#/straf/' + s.id + '"><div><b>' + esc(s.para) + '</b> ' + esc(s.title) + newTag('#/straf/' + s.id) + '<small>' + esc(s.strafe) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>' + footer();
     $view.innerHTML = h;
   }
   function vStraf(id) {
@@ -278,6 +302,7 @@
     var h = nav('Straftaten', '#/straf') + '<div class="sthead"><span class="para">' + esc(s.para) + '</span><div class="sttitle">' + esc(s.title) + '</div><div class="strafe">' + esc(s.strafe) + '</div></div>' +
       '<div class="grp">Merkmale zum Abhaken</div><div class="list">' + s.merk.map(function (m, i) { return '<button class="ck' + (chk[i] ? ' on' : '') + '" data-i="' + i + '"><i></i><span class="ckt">' + esc(m) + '</span></button>'; }).join('') + '</div>' +
       (s.hinweis ? '<div class="grp">Hinweis</div><div class="hint">' + esc(s.hinweis) + '</div>' : '') +
+      (topicsForStraf(id).length ? '<div class="grp">Spezialrecht-Themen</div>' + topicLinks(topicsForStraf(id), 'Ahndung') : '') +
       '<div class="grp">Quelle</div><div class="list"><a class="lk" href="' + esc(s.url) + '" target="_blank" rel="noopener"><div><b>' + esc(s.para) + '</b><small>gesetze-im-internet.de</small></div><span class="ext">' + EXT + '</span></a></div>' +
       '<div class="btnrow"><button class="btn ghost" id="rs">Häkchen zurücksetzen</button></div>';
     $view.innerHTML = h;
@@ -291,7 +316,7 @@
       var ts = D.sp.filter(function (t) { return t.group === gname; });
       if (!ts.length) return;
       h += '<div class="sect"' + (gi ? ' style="margin-top:12px"' : '') + '>' + esc(gname) + '</div><div class="grid spgrid">' +
-        ts.map(function (t) { return '<button class="cat" data-go="#/sp/' + t.id + '">' + icon(t.icon, t.color, 34) + '<span>' + esc(t.name) + '<br><small>' + esc(t.scope) + '</small></span></button>'; }).join('') + '</div>';
+        ts.map(function (t) { return '<button class="cat" data-go="#/sp/' + t.id + '">' + icon(t.icon, t.color, 34) + '<span>' + esc(t.name) + newTag('#/sp/' + t.id) + '<br><small>' + esc(t.scope) + '</small></span></button>'; }).join('') + '</div>';
     });
     $view.innerHTML = h + footer();
   }
@@ -301,6 +326,7 @@
     sec = sec || 'Überblick';
     var h = nav('Spezialrecht', '#/sp') + '<div class="htitle">' + icon(t.icon, t.color, 34) + '<span class="t">' + esc(t.name) + '</span><span class="cnt' + (t.scope === 'Bayern' ? ' by' : '') + '">' + esc(t.scope) + '</span></div>' +
       '<div class="chipbar">' + SPCH.map(function (c) { return '<button class="' + (c === sec ? 'on' : '') + '" data-sec="' + c + '">' + c + '</button>'; }).join('') + '</div>';
+    if (id === 'waffen') h += '<div class="btnrow" style="margin-top:0"><button class="btn" data-go="#/waffen">Waffenrecht-Hilfe starten' + newTag('#/waffen') + '</button></div>';
     if (sec === 'Überblick') {
       h += '<div class="readcard"><div class="rch">In 30 Sekunden</div>' + esc(t.kurz) + '<div class="rcref">' + esc(t.kurzref) + '</div></div>' +
         '<div class="merk"><b>Merksatz</b>' + esc(t.merk) + '</div><div class="grp">Begriffe</div><div class="list">' +
@@ -344,15 +370,21 @@
   }
   function vMehr() {
     var dark = document.documentElement.classList.contains('dark');
-    var h = '<div class="big"><div class="bigtitle">Mehr</div></div><div class="grp">Checklisten</div><div class="list">' +
+    var helpers = [['#/kontrolle', 'Verkehrskontrolle', 'Schritt für Schritt'], ['#/waffen', 'Waffenrecht-Hilfe', 'Einstufung per Fragen'], ['#/rechner/punkte', 'Punkte-Assistent', 'Maßnahmen nach § 4 StVG']];
+    var h = '<div class="big"><div class="bigtitle">Mehr</div></div><div class="grp">Hilfen</div><div class="list">' +
+      helpers.map(function (x) { return '<button class="lk" data-go="' + x[0] + '"><div>' + esc(x[1]) + newTag(x[0]) + '<small>' + esc(x[2]) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>' +
+      '<div class="grp">Checklisten</div><div class="list">' +
       D.check.map(function (c) { return '<button class="lk" data-go="#/check/' + c.id + '"><div>' + esc(c.n) + '<small>' + c.items.length + ' Punkte</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>' +
       '<div class="grp">Einstellungen</div><div class="list"><button class="lk" id="dm"><div>Dunkelmodus<small>' + (LS.get('theme', 'auto') === 'auto' ? 'folgt dem iPhone' : 'manuell') + '</small></div><span class="toggle' + (dark ? ' on' : '') + '"></span></button>' +
       '<button class="lk" id="auto"><div>Wie iPhone-Einstellung</div><span class="toggle' + (LS.get('theme', 'auto') === 'auto' ? ' on' : '') + '"></span></button></div>' +
+      '<div class="grp">Schriftgröße</div><div class="seg" id="fsz">' + ['Normal', 'Groß', 'Sehr groß'].map(function (l, i) { return '<button data-fs="' + i + '" class="' + (LS.get('fs', 0) === i ? 'on' : '') + '">' + l + '</button>'; }).join('') + '</div>' +
       '<div class="grp">Info</div><div class="list">' +
+      '<button class="lk" data-go="#/neu"><div>Was ist neu<small>Version ' + esc(D.version) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>' +
       '<button class="lk" data-go="#/rechtsstand"><div>Rechtsstand &amp; Quellen<small>Datenstand ' + fmtDate(D.stand) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>' +
       '<button class="lk" data-go="#/hilfe"><div>Installieren &amp; Updates</div><span class="chev">' + UI.CHEV + '</span></button>' +
       '<button class="lk" data-go="#/haftung"><div>Hinweis zur Nutzung</div><span class="chev">' + UI.CHEV + '</span></button></div>' + footer();
     $view.innerHTML = h;
+    $view.querySelectorAll('[data-fs]').forEach(function (b) { b.addEventListener('click', function () { LS.set('fs', +b.getAttribute('data-fs')); applyFont(); vMehr(); }); });
     document.getElementById('dm').addEventListener('click', function () { LS.set('theme', dark ? 'light' : 'dark'); applyTheme(); vMehr(); });
     document.getElementById('auto').addEventListener('click', function () { LS.set('theme', LS.get('theme', 'auto') === 'auto' ? (dark ? 'dark' : 'light') : 'auto'); applyTheme(); vMehr(); });
   }
@@ -370,9 +402,12 @@
       $view.innerHTML = nav(back[0], back[1]) + '<div class="htitle"><span class="t">' + esc(c.n) + '</span><span class="cnt">' + done + '/' + c.items.length + '</span></div>' +
         '<div class="prog"><i style="width:' + Math.round(100 * done / c.items.length) + '%"></i></div><div class="list">' +
         c.items.map(function (it, i) { return '<button class="ck' + (st[i] ? ' on' : '') + '" data-i="' + i + '"><i></i><div><span class="ckt">' + esc(it[0]) + '</span><small>' + esc(it[1]) + '</small></div></button>'; }).join('') + '</div>' +
-        '<div class="btnrow"><button class="btn ghost" id="rs">Neue Kontrolle (zurücksetzen)</button></div><div class="foot">Häkchen bleiben nur auf diesem Gerät gespeichert. Keine personenbezogenen Daten eingeben.</div>';
+        '<div class="btnrow"><button class="btn" id="cpck">Als Text kopieren</button></div><div class="btnrow"><button class="btn ghost" id="rs">Neue Kontrolle (zurücksetzen)</button></div><div class="foot">Häkchen bleiben nur auf diesem Gerät gespeichert. Keine personenbezogenen Daten eingeben.</div>';
       $view.querySelectorAll('.ck').forEach(function (b) { b.addEventListener('click', function () { var i = b.getAttribute('data-i'); st[i] = !st[i]; LS.set(key, st); draw(); }); });
       document.getElementById('rs').addEventListener('click', function () { st = {}; LS.set(key, st); draw(); });
+      document.getElementById('cpck').addEventListener('click', function () {
+        copyText([c.n + ' (StreifenKompass ' + D.version + ')'].concat(c.items.map(function (it, i) { return (st[i] ? '☑ ' : '☐ ') + it[0] + ' (' + it[1] + ')'; })).join('\n'), 'Checkliste kopiert');
+      });
     }
     draw();
   }
@@ -380,7 +415,8 @@
     var h = nav('Mehr', '#/mehr') + '<div class="htitle"><span class="t">Rechtsstand &amp; Quellen</span></div>' +
       '<div class="hint"><b>Datenstand ' + fmtDate(D.stand) + ' · Version ' + esc(D.version) + '</b>Alle Tatbestände wurden 1:1 aus der amtlichen KBA-Datenbank übernommen und maschinell abgeglichen (Text, Rechtsgrundlage, Betrag, Punkte, Fahrverbot). Die Fassungen der Gesetze werden monatlich geprüft; bei Änderungen wird die App aktualisiert.</div>' +
       '<div class="list">' + D.src.map(function (s) { return '<a class="lk" href="' + esc(s[2]) + '" target="_blank" rel="noopener"><div><b>' + esc(s[0]) + '</b><small>' + esc(s[1]) + '</small></div><span class="ext">' + EXT + '</span></a>'; }).join('') + '</div>' +
-      '<div class="warn"><b>Bekannte Änderung</b>01.03.2027: E-Scooter-Regeln wandern in die StVO (BGBl. 2026 I Nr. 32). Die E-Scooter-TB-Nr. ändern sich dann.</div>' + footer();
+      (neueRegelnGeladen('2027-03-01') ? '<div class="hint"><b>E-Scooter ab 01.03.2027</b>Die neuen TB-Nr. sind hinterlegt. Die App stellt am 01.03.2027 automatisch um.</div>' :
+      '<div class="warn"><b>Bekannte Änderung</b>01.03.2027: E-Scooter-Regeln wandern in die StVO (BGBl. 2026 I Nr. 32). Die E-Scooter-TB-Nr. ändern sich dann. Neue TB-Nr. werden vorher geprüft und eingepflegt.</div>') + footer();
     $view.innerHTML = h;
   }
   function vHilfe() {
@@ -397,6 +433,255 @@
       '<p>Die App speichert nur Favoriten, Häkchen und Einstellungen lokal auf dem Gerät. Es werden keine Daten übertragen. Bitte keine personenbezogenen Daten eingeben.</p></div>';
   }
 
+  // ================================================================ v1.3.0
+  function copyText(txt, okMsg) {
+    var done = function () { toast(okMsg || 'Kopiert'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback); else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Kopieren nicht möglich'); } document.body.removeChild(ta);
+    }
+  }
+  function isNew(href) {
+    var d = D.neu && D.neu[href]; if (!d) return false;
+    var age = (Date.now() - new Date(d + 'T00:00:00').getTime()) / 864e5; return age >= 0 && age <= 30;
+  }
+  function newTag(href) { return isNew(href) ? ' <span class="newtag">NEU</span>' : ''; }
+  function params() {
+    var h = location.hash, i = h.indexOf('?'), o = {}; if (i < 0) return o;
+    h.slice(i + 1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) o[p[0]] = decodeURIComponent(p[1] || ''); });
+    return o;
+  }
+  var LVL = { frei: [0, 'Erlaubt', 'ok'], pruef: [1, 'Prüfen', 'pr'], owi: [2, 'Ordnungswidrigkeit', 'ow'], straf: [3, 'Straftat', 'st'] };
+
+  // ---------- Waffenrecht-Hilfe
+  var WH = D.wh, whHist = [], whSt = null;
+  function whStart() { whSt = { q: 'start', k: null, r: null, ort: null, extra: null, ausn: null, ans: [] }; whHist = []; }
+  function whStep(st) {
+    if (st.r) return { kind: 'res' };
+    if (!st.k) return { kind: 'q', node: WH.q[st.q] };
+    var k = WH.k[st.k];
+    if (!st.ort) return { kind: 'ort', node: WH.ort };
+    if (st.ort !== 'privat' && k.extra && !st.extra) return { kind: k.extra, node: WH[k.extra] };
+    if (st.ort !== 'privat' && (k.f42a || st.ort !== 'oeff') && !st.ausn) return { kind: 'ausn', node: WH.ausn };
+    return { kind: 'res' };
+  }
+  function whEval() {
+    var st = whSt;
+    if (st.r) { var r = WH.r[st.r]; return { title: r.t, lvl: r.l, desc: r.x, items: [[r.l, 'Rechtsfolge', r.f]], m: r.m, refs: r.r, note: null }; }
+    var k = WH.k[st.k], T = WH.txt, out = [];
+    var add = function (key, nr) { var x = T[key]; out.push([x[0], x[1], x[2].replace('{nr}', nr || '')]); };
+    if (st.ort === 'privat') add('privat');
+    else {
+      if (k.f42a) {
+        if (st.ausn === 'keine') add('42a', k.f42a);
+        else if (k.typ === 'anschein' && st.ausn === 'ber') add('42a_ausn_nein');
+        else add('42a_ausn');
+      }
+      if (st.extra) add((k.extra === 'kws' ? 'kws_' : 'erl_') + st.extra);
+      var o = st.ort, just = (st.ausn && st.ausn !== 'keine') || st.extra === 'jagd';
+      if (o === 'veranst') {
+        if (k.typ === 'messer') add(just ? 'veranst_messer_ausn' : 'veranst_messer');
+        else if (k.typ === 'waffe') add(st.ausn === 'film' ? 'veranst_waffe_ausn' : 'veranst_waffe');
+        else add('anschein_ort');
+      }
+      if (o === 'fern' || o === 'zone') add(k.typ === 'anschein' ? 'anschein_ort' : o + (just ? '_ausn' : ''));
+      if (o === 'oeff' && !out.some(function (x) { return x[0] === 'owi' || x[0] === 'straf'; })) add('oeff_frei');
+    }
+    var lvl = out.reduce(function (a, x) { return LVL[x[0]][0] > LVL[a][0] ? x[0] : a; }, 'frei');
+    var m = lvl === 'straf' ? ['Strafanzeige', 'Gegenstand sicherstellen (Beweismittel, § 94 StPO)'] : (lvl === 'owi' ? ['Ordnungswidrigkeitenanzeige'] : []);
+    return { title: k.t, lvl: lvl, desc: k.b, items: out, m: m, refs: [], note: k.typ === 'waffe' ? T.minder : null };
+  }
+  function whResultHtml() {
+    var R = whEval(), L = LVL[R.lvl];
+    var h = '<div class="verdict ' + L[2] + '"><div class="vl">' + (R.lvl === 'frei' ? 'Kein Verstoß erkennbar' : L[1]) + '</div><div class="vt">' + esc(R.title) + '</div></div>' +
+      '<div class="readcard">' + esc(R.desc) + '</div>';
+    h += R.items.map(function (x) { var l = LVL[x[0]]; return '<div class="case"><div class="cah"><b>' + esc(x[1]) + '</b><span class="tag ' + l[2] + '">' + l[1] + '</span></div><div class="cbody">' + esc(x[2]) + '</div></div>'; }).join('');
+    if (R.note) h += '<div class="hint"><b>' + esc(R.note[1]) + '</b>' + esc(R.note[2]) + '</div>';
+    if (R.m.length) h += '<div class="grp">Maßnahmen</div><div class="list">' + R.m.map(function (m) { return '<div class="spl"><span class="ri i">›</span><div>' + esc(m) + '</div></div>'; }).join('') + '</div>';
+    if (R.refs.length) h += '<div class="grp">Rechtsgrundlagen</div><div class="list">' + R.refs.map(function (r) { return '<div class="spl"><span class="ri i">§</span><div>' + esc(r) + '</div></div>'; }).join('') + '</div>';
+    h += '<div class="btnrow"><button class="btn" id="whc">Ergebnis als Text kopieren</button></div>';
+    h += '<div class="grp">Gesetzestexte</div><div class="list">' + WH.src.map(function (s) { return '<a class="lk" href="' + esc(s[1]) + '" target="_blank" rel="noopener"><div><b>' + esc(s[0]) + '</b></div><span class="ext">' + EXT + '</span></a>'; }).join('') + '</div>';
+    return h;
+  }
+  function whText() {
+    var R = whEval();
+    var t = ['Waffenrecht-Hilfe (StreifenKompass ' + D.version + ')', 'Antworten: ' + whSt.ans.join(' › '), '', 'Einstufung: ' + R.title, R.desc, ''];
+    R.items.forEach(function (x) { t.push('[' + LVL[x[0]][1] + '] ' + x[1] + ': ' + x[2]); });
+    if (R.note) t.push('Hinweis: ' + R.note[2]);
+    if (R.m.length) t.push('', 'Maßnahmen: ' + R.m.join('; '));
+    if (R.refs.length) t.push('Rechtsgrundlagen: ' + R.refs.join('; '));
+    t.push('', 'Hilfe für häufige Fälle – ersetzt nicht die Prüfung im Einzelfall.');
+    return t.join('\n');
+  }
+  function vWaffen() {
+    if (!whSt) whStart();
+    var s = whStep(whSt);
+    var h = nav('Waffen & Messer', '#/sp/waffen') + '<div class="htitle">' + icon('messer', '#3A3A3C', 34) + '<span class="t">Waffenrecht-Hilfe</span></div>';
+    if (whSt.ans.length) h += '<div class="trail">' + whSt.ans.map(function (a) { return '<span>' + esc(a) + '</span>'; }).join('') + '</div>';
+    if (s.kind !== 'res') {
+      var n = s.node;
+      h += '<div class="qcard"><div class="qnum">Frage ' + (whSt.ans.length + 1) + '</div><div class="qq">' + esc(n.q) + '</div>' + (n.h ? '<div class="qh">' + esc(n.h) + '</div>' : '') + '</div><div class="list">' +
+        n.o.map(function (o, i) { return '<button class="lk opt" data-o="' + i + '"><div><b>' + esc(o[0]) + '</b>' + (o[1] ? '<small>' + esc(o[1]) + '</small>' : '') + '</div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>';
+    } else h += whResultHtml();
+    if (whSt.ans.length) h += '<div class="btnrow"><button class="btn ghost" id="whb">Schritt zurück</button><button class="btn ghost" id="whr">Neu beginnen</button></div>';
+    h += '<div class="foot">Hilfe für häufige Fälle – ersetzt nicht die Prüfung im Einzelfall. In Zweifelsfällen entscheidet die zuständige Behörde verbindlich (§ 2 Abs. 5 WaffG). Antworten werden nicht gespeichert.</div>';
+    $view.innerHTML = h;
+    $view.querySelectorAll('[data-o]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var o = s.node.o[+b.getAttribute('data-o')];
+        whHist.push(JSON.parse(JSON.stringify(whSt)));
+        whSt.ans.push(o[0]);
+        if (s.kind === 'q') { var p = o[2].split(':'); if (p[0] === 'q') whSt.q = p[1]; else if (p[0] === 'r') whSt.r = p[1]; else whSt.k = p[1]; }
+        else if (s.kind === 'ort') whSt.ort = o[2];
+        else if (s.kind === 'ausn') whSt.ausn = o[2];
+        else whSt.extra = o[2];
+        vWaffen(); window.scrollTo(0, 0);
+      });
+    });
+    var bb = document.getElementById('whb'); if (bb) bb.addEventListener('click', function () { whSt = whHist.pop(); vWaffen(); });
+    var br = document.getElementById('whr'); if (br) br.addEventListener('click', function () { whStart(); vWaffen(); });
+    var bc = document.getElementById('whc'); if (bc) bc.addEventListener('click', function () { copyText(whText(), 'Ergebnis kopiert'); });
+  }
+
+  // ---------- Rechner-Kopf (Tempo | Punkte)
+  function rechnerHead(active) {
+    return '<div class="big"><div class="bigtitle">Rechner</div></div><div class="chipbar">' +
+      '<button class="' + (active === 'tempo' ? 'on' : '') + '" data-go="#/rechner">Tempo</button>' +
+      '<button class="' + (active === 'punkte' ? 'on' : '') + '" data-go="#/rechner/punkte">Punkte' + (isNew('#/rechner/punkte') ? ' ·&nbsp;neu' : '') + '</button></div>';
+  }
+
+  // ---------- Punkte-Assistent
+  function vPunkte() {
+    var P = D.pkt, pr = params(), st = LS.get('pkt', { cur: 0, add: 0 });
+    var fromTb = pr.tb && TB[pr.tb] ? pr.tb : null;
+    if (fromTb) st.add = Math.min(TB[fromTb].p || 0, 3);
+    function stageOf(n) { for (var i = 0; i < P.stufen.length; i++) if (n >= P.stufen[i][0] && n <= P.stufen[i][1]) return i; return P.stufen.length - 1; }
+    function draw() {
+      LS.set('pkt', { cur: st.cur, add: st.add });
+      var tot = st.cur + st.add, si = stageOf(tot), S = P.stufen[si], before = P.stufen[stageOf(st.cur)];
+      var h = rechnerHead('punkte') + '<div class="stand2">Fahreignungs-Bewertungssystem · § 4 StVG</div>' +
+        '<div class="grp">Punktestand bisher</div><div class="stepper"><button id="pm" aria-label="weniger">−</button><div class="sv"><b>' + st.cur + '</b><small>Punkte</small></div><button id="pp" aria-label="mehr">+</button></div>' +
+        '<div class="grp">Neuer Verstoß</div><div class="seg">' + [0, 1, 2, 3].map(function (n) { return '<button data-add="' + n + '" class="' + (st.add === n ? 'on' : '') + '">' + (n ? n + ' Pkt' : 'keiner') + '</button>'; }).join('') + '</div>';
+      if (fromTb) h += '<div class="hint"><b>Aus TB ' + fromTb + '</b>' + esc(fullLabel(fromTb)) + ' – ' + TB[fromTb].p + ' Punkt' + (TB[fromTb].p === 1 ? '' : 'e') + '</div>';
+      h += '<div class="pres s' + si + '"><div class="pl">' + (st.add ? st.cur + ' + ' + st.add + ' = ' : '') + '<b>' + tot + ' Punkte</b></div><div class="pt">' + esc(S[2]) + '</div><div class="px">' + esc(S[3]) + '</div></div>';
+      if (st.add && before[2] !== S[2]) h += '<div class="hint"><b>Stufe wechselt</b>Von „' + esc(before[2]) + '“ zu „' + esc(S[2]) + '“.</div>';
+      if (st.cur < 4 && tot >= 6) h += '<div class="warn"><b>Stufe übersprungen?</b>Falls bisher keine Ermahnung erfolgt ist: Sie wird nachgeholt und der Stand sinkt auf höchstens 5 Punkte (§ 4 Abs. 6 StVG).</div>';
+      else if (st.cur < 6 && tot >= 8) h += '<div class="warn"><b>Stufe übersprungen?</b>Falls bisher keine Verwarnung erfolgt ist: Sie wird nachgeholt und der Stand sinkt auf höchstens 7 Punkte (§ 4 Abs. 6 StVG).</div>';
+      if (st.add) h += '<div class="info"><div><span class="il">Tilgung dieser Eintragung</span><span class="iv">' + esc(P.tilgung[String(st.add)]) + '</span></div></div><div class="foot" style="padding-top:0">' + esc(P.tilg_ref) + '</div>';
+      h += '<div class="grp">Wie viele Punkte?</div><div class="list">' + P.bewertung.map(function (b) { return '<div class="spl"><span class="ri i">' + b[0] + '</span><div>' + esc(b[1]) + '</div></div>'; }).join('') + '</div>' +
+        '<div class="foot" style="padding-top:6px">§ 4 Abs. 2 StVG · bei TB-Nummern stehen die Punkte direkt im Eintrag.</div>' +
+        '<div class="grp">Regeln</div><div class="list">' + P.regeln.map(function (r) { return '<div class="spl"><span class="ri i">i</span><div><b>' + esc(r[0]) + '</b><small>' + esc(r[1]) + '</small></div></div>'; }).join('') + '</div>' +
+        '<div class="hint" style="margin-top:12px"><b>Hinweis</b>' + esc(P.hinweis) + '</div>' +
+        '<div class="list">' + P.src.map(function (s) { return '<a class="lk" href="' + esc(s[1]) + '" target="_blank" rel="noopener"><div><b>' + esc(s[0]) + '</b><small>gesetze-im-internet.de</small></div><span class="ext">' + EXT + '</span></a>'; }).join('') + '</div>' + footer();
+      $view.innerHTML = h;
+      document.getElementById('pm').addEventListener('click', function () { if (st.cur > 0) { st.cur--; draw(); } });
+      document.getElementById('pp').addEventListener('click', function () { if (st.cur < 20) { st.cur++; draw(); } });
+      $view.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { st.add = +b.getAttribute('data-add'); fromTb = null; draw(); }); });
+    }
+    draw();
+  }
+
+  // ---------- Verkehrskontrolle Schritt für Schritt
+  function vKontrolle() {
+    var K = D.kab, st = LS.get('kab', { s: 0, c: {} });
+    if (st.s >= K.length) st.s = 0;
+    function stepDone(i) { return K[i].i.every(function (_, j) { return st.c[i + '_' + j]; }); }
+    function draw() {
+      LS.set('kab', st);
+      var s = K[st.s], total = 0, done = 0;
+      K.forEach(function (x, i) { x.i.forEach(function (_, j) { total++; if (st.c[i + '_' + j]) done++; }); });
+      var h = nav('Tatbestände', '#/') + '<div class="htitle">' + icon('auto', '#0A63D9', 34) + '<span class="t">Verkehrskontrolle</span><span class="cnt">' + done + '/' + total + '</span></div>' +
+        '<div class="prog"><i style="width:' + Math.round(100 * done / total) + '%"></i></div>' +
+        '<div class="chipbar">' + K.map(function (x, i) { return '<button data-s="' + i + '" class="' + (i === st.s ? 'on' : '') + '">' + (i + 1) + ' ' + esc(x.t) + (stepDone(i) ? ' ✓' : '') + '</button>'; }).join('') + '</div>' +
+        '<div class="grp">Schritt ' + (st.s + 1) + ' von ' + K.length + ': ' + esc(s.t) + '</div><div class="list">' +
+        s.i.map(function (it, j) { var on = st.c[st.s + '_' + j]; return '<button class="ck' + (on ? ' on' : '') + '" data-j="' + j + '"><i></i><div><span class="ckt">' + esc(it[0]) + '</span><small>' + esc(it[1]) + '</small></div></button>'; }).join('') + '</div>';
+      if (s.l.length) h += '<div class="grp">Passende Themen</div><div class="list">' + s.l.map(function (l) { return '<button class="lk" data-go="' + esc(l[1]) + '"><div>' + esc(l[0]) + newTag(l[1]) + '</div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>';
+      h += '<div class="btnrow">' + (st.s > 0 ? '<button class="btn ghost" id="kprev">Zurück</button>' : '') +
+        (st.s < K.length - 1 ? '<button class="btn" id="knext">Weiter: ' + esc(K[st.s + 1].t) + '</button>' : '<button class="btn" id="kcopy">Als Text kopieren</button>') + '</div>' +
+        '<div class="btnrow"><button class="btn ghost" id="kreset">Neue Kontrolle (zurücksetzen)</button></div>' +
+        '<div class="foot">Häkchen bleiben nur auf diesem Gerät. Keine personenbezogenen Daten eingeben. Dienstliche Vorgaben gehen vor.</div>';
+      $view.innerHTML = h;
+      $view.querySelectorAll('[data-s]').forEach(function (b) { b.addEventListener('click', function () { st.s = +b.getAttribute('data-s'); draw(); }); });
+      $view.querySelectorAll('[data-j]').forEach(function (b) { b.addEventListener('click', function () { var k = st.s + '_' + b.getAttribute('data-j'); st.c[k] = !st.c[k]; draw(); }); });
+      var p = document.getElementById('kprev'); if (p) p.addEventListener('click', function () { st.s--; draw(); window.scrollTo(0, 0); });
+      var n = document.getElementById('knext'); if (n) n.addEventListener('click', function () { st.s++; draw(); window.scrollTo(0, 0); });
+      var c = document.getElementById('kcopy'); if (c) c.addEventListener('click', function () { copyText(kText(), 'Kontrolle kopiert'); });
+      document.getElementById('kreset').addEventListener('click', function () { st = { s: 0, c: {} }; draw(); window.scrollTo(0, 0); });
+    }
+    function kText() {
+      var t = ['Verkehrskontrolle (StreifenKompass ' + D.version + ')'];
+      K.forEach(function (x, i) { t.push('', (i + 1) + '. ' + x.t); x.i.forEach(function (it, j) { t.push((st.c[i + '_' + j] ? '☑ ' : '☐ ') + it[0] + ' (' + it[1] + ')'); }); });
+      return t.join('\n');
+    }
+    draw();
+  }
+
+  // ---------- Was ist neu
+  function vNeu() {
+    LS.set('seenVer', D.version);
+    var h = nav('Mehr', '#/mehr') + '<div class="htitle"><span class="t">Was ist neu</span></div>';
+    D.log.forEach(function (v) {
+      h += '<div class="grp">Version ' + esc(v[0]) + ' · ' + fmtDate(v[1]) + '</div><div class="list">' + v[2].map(function (x) { return '<div class="spl"><span class="ri ok">✓</span><div>' + esc(x) + '</div></div>'; }).join('') + '</div>';
+    });
+    $view.innerHTML = h + '<div class="foot">Neue Einträge tragen 30 Tage lang die Markierung NEU.</div>' + footer();
+  }
+
+  // ---------- Schriftgröße
+  function applyFont() {
+    var f = LS.get('fs', 0);
+    document.documentElement.classList.toggle('fs1', f === 1);
+    document.documentElement.classList.toggle('fs2', f === 2);
+  }
+  applyFont();
+
+  // ---------- Suche: Alltagswörter, Tippfehler, letzte Suchen
+  function alts(w) { var a = [w]; if (D.alias && D.alias[w]) a = a.concat(D.alias[w].split(/\s+/)); return a; }
+  function matchAll(words, s) { return words.every(function (w) { return alts(w).some(function (a) { return s.indexOf(a) >= 0; }); }); }
+  var VOCAB = null;
+  function vocab() {
+    if (VOCAB) return VOCAB;
+    if (!IDX) buildIdx(); searchTopics('xx');
+    var set = {};
+    IDX.concat(TIDX.map(function (x) { return { s: x.x }; })).forEach(function (x) { x.s.split(/[\s,./]+/).forEach(function (t) { if (t.length >= 4 && !/^\d+$/.test(t)) set[t] = 1; }); });
+    Object.keys(D.alias || {}).forEach(function (k) { if (k.indexOf(' ') < 0) set[k] = 1; });
+    VOCAB = Object.keys(set); return VOCAB;
+  }
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i]; var rowMin = i;
+      for (j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < rowMin) rowMin = cur[j]; }
+      if (rowMin > max) return max + 1; prev = cur;
+    }
+    return prev[b.length];
+  }
+  function correct(q) {
+    var words = norm(q).split(/\s+/).filter(Boolean), changed = false, V = vocab();
+    var out = words.map(function (w) {
+      if (w.length < 4 || /^\d+$/.test(w) || V.some(function (t) { return t.indexOf(w) >= 0; })) return w;
+      var max = w.length >= 8 ? 2 : 1, best = null, bd = 99;
+      V.forEach(function (t) { var d = lev(w, t.slice(0, w.length + 2), max); if (d < bd || (d === bd && best && t.length < best.length)) { bd = d; best = t; } });
+      if (best && bd <= max) { changed = true; return best; }
+      return w;
+    });
+    return changed ? out.join(' ') : null;
+  }
+  function recents() { return LS.get('recent', []); }
+  function addRecent(q) {
+    q = q.trim(); if (q.length < 2) return;
+    var r = recents().filter(function (x) { return x.toLowerCase() !== q.toLowerCase(); }); r.unshift(q); LS.set('recent', r.slice(0, 6));
+  }
+
+  // ---------- Querverweise
+  function topicsForTb(nr) { return D.sp.filter(function (t) { return t.tb.indexOf(nr) >= 0; }); }
+  function topicsForStraf(id) { return D.sp.filter(function (t) { return t.straf.indexOf(id) >= 0; }); }
+  function topicLinks(ts, sec) {
+    return '<div class="list">' + ts.map(function (t) { return '<button class="lk" data-go="#/sp/' + t.id + (sec ? '/' + encodeURIComponent(sec) : '') + '"><div class="lkic">' + icon(t.icon, t.color, 28) + '<div>' + esc(t.name) + '<small>Spezialrecht · ' + esc(t.scope) + '</small></div></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>';
+  }
+
   // ---------- routing
   function route() {
     var h = location.hash || '#/';
@@ -407,7 +692,10 @@
     if (!p.length) vHome(q);
     else if (p[0] === 'kat') vCat(p[1]);
     else if (p[0] === 'tb') vTB(p[1]);
-    else if (p[0] === 'rechner') { tab = 'Rechner'; vRechner(); }
+    else if (p[0] === 'rechner') { tab = 'Rechner'; p[1] === 'punkte' ? vPunkte() : vRechner(); }
+    else if (p[0] === 'waffen') { tab = 'Spezialrecht'; if (lastPath.indexOf('#/waffen') !== 0) whStart(); vWaffen(); }
+    else if (p[0] === 'kontrolle') { vKontrolle(); }
+    else if (p[0] === 'neu') { tab = 'Mehr'; vNeu(); }
     else if (p[0] === 'straf') { tab = 'Straftaten'; p[1] ? vStraf(p[1]) : vStrafList(); }
     else if (p[0] === 'sp') { tab = 'Spezialrecht'; p[1] ? vSp(p[1], p[2]) : vSpList(); }
     else if (p[0] === 'kp') { tab = 'Spezialrecht'; vSp(p[1]); }
@@ -444,7 +732,7 @@
     var age = (Date.now() - new Date(D.stand + 'T00:00:00').getTime()) / 864e5;
     var b = document.getElementById('banner');
     if (age > 90) b.innerHTML = 'Datenstand ' + fmtDate(D.stand) + ' ist älter als 90 Tage – Rechtslage kann sich geändert haben. <a href="#/rechtsstand">Details</a>';
-    if (new Date() >= new Date('2027-03-01T00:00:00')) b.innerHTML = (b.innerHTML ? b.innerHTML + '<br>' : '') + 'Seit 01.03.2027 gelten neue E-Scooter-Regeln – E-Scooter-TB-Nr. prüfen!';
+    if (HEUTE >= '2027-03-01' && !neueRegelnGeladen('2027-03-01')) b.innerHTML = (b.innerHTML ? b.innerHTML + '<br>' : '') + 'Seit 01.03.2027 gelten neue E-Scooter-Regeln – E-Scooter-TB-Nr. prüfen!';
   })();
 
   // ---------- Service Worker (Offline + Updates)
