@@ -1,6 +1,6 @@
 StreifenKompass – Web-App
 
-Private Nachschlagehilfe für den Streifendienst. Keine amtliche Anwendung. Version 1.2.2 · Datenstand 07.12.2026 · Tatbestände aus dem KBA-Tatbestandskatalog (Datenbank Stand 08.10.2026)
+Private Nachschlagehilfe für den Streifendienst. Keine amtliche Anwendung. Version 1.3.3 · Datenstand 09.12.2026 · Tatbestände aus dem KBA-Tatbestandskatalog (Datenbank Stand 08.10.2026)
 
 1. Auf dem iPhone installieren
 
