@@ -244,6 +244,14 @@
     if (gv && gv[1] && HEUTE > gv[1]) h += '<div class="warn"><b>Nicht mehr gültig</b>Diese TB-Nr. galt bis ' + fmtDate(gv[1]) + '.' + (D.ersatz && D.ersatz[nr] ? ' Neu: ' + D.ersatz[nr].map(function (n) { return '<a href="#/tb/' + n + '">' + n + '</a>'; }).join(', ') : '') + '</div>';
     if (gv && gv[0] && HEUTE < gv[0]) h += '<div class="hint"><b>Gilt erst ab ' + fmtDate(gv[0]) + '</b>Bis dahin die bisherige TB-Nr. verwenden. Die App stellt am ' + fmtDate(gv[0]) + ' automatisch um.</div>';
     if (D.tbn && D.tbn[nr] && !(gv && gv[1] && HEUTE > gv[1])) h += '<div class="hint"><b>Hinweis</b>' + esc(D.tbn[nr]) + '</div>';
+    if (D.tbim && D.tbim[nr]) D.tbim[nr].forEach(function (gk) {
+      var G = D.tbi[gk], VV = { ja: ['ow', 'Verstoß'], nein: ['ok', 'Kein Verstoß'], teils: ['pr', 'Kommt drauf an'], info: ['hi', 'Hinweis'] };
+      h += '<div class="grp">' + esc(G.t) + '</div>' + G.i.map(function (x) {
+        var v = VV[x.v] || VV.info;
+        return '<div class="case"><div class="cah"><b>' + esc(x.q) + '</b><span class="tag ' + v[0] + '">' + v[1] + '</span></div><div class="cbody">' + esc(x.a) + '</div>' +
+          '<a class="csrc" href="' + esc(x.s[1]) + '" target="_blank" rel="noopener">' + esc(x.s[0]) + ' ' + EXT + '</a></div>';
+      }).join('');
+    });
     var tps = topicsForTb(nr);
     if (tps.length) h += '<div class="grp">Passt auch zu</div>' + topicLinks(tps, 'Ahndung');
     if (t.p) h += '<div class="btnrow"><button class="btn ghost" data-go="#/rechner/punkte?tb=' + nr + '">Punkte-Assistent: ' + t.p + ' Punkt' + (t.p === 1 ? '' : 'e') + ' – was folgt?</button></div>';
