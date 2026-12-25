@@ -181,7 +181,17 @@
           .concat((t.faelle_list || []).map(function (f) { return f.join(' '); })).concat((t.recht || []).map(function (r) { return r[0] + ' ' + r[1]; }));
         if (t.faelle) Object.keys(t.faelle).forEach(function (k) { t.faelle[k].forEach(function (r) { txt.push(r.join(' ').replace(/<[^>]+>/g, '')); }); });
         return { t: t.name, s: 'Spezialrecht · ' + t.scope, href: '#/sp/' + t.id, x: norm(txt.join(' ')) };
-      }).concat(D.straf.map(function (st) {
+      }).concat(D.skr.reduce(function (acc, sk) {
+        var cur = null, n = -1;
+        acc.push({ t: sk.title, s: 'Skript · ' + sk.thema + ' · ' + sk.art, href: '#/skript/' + sk.id, x: norm(sk.title + ' ' + sk.sub + ' ' + sk.thema) });
+        sk.blocks.forEach(function (b) {
+          if (b[0] === 'h') { n++; cur = { t: b[1].replace(/^\d+\.\s*/, ''), s: 'Skript · ' + sk.title, href: '#/skript/' + sk.id + '/' + n, x: norm(b[1]) }; acc.push(cur); return; }
+          if (!cur) return;
+          var txt = b[0] === 't' ? b[1].concat([].concat.apply([], b[2])).join(' ') : b[0] === 'ul' || b[0] === 'ol' ? b[1].join(' ') : b.slice(1).join(' ');
+          cur.x += ' ' + norm(txt);
+        });
+        return acc;
+      }, [])).concat(D.straf.map(function (st) {
         return { t: st.para + ' ' + st.title, s: 'Straftat · ' + st.strafe, href: '#/straf/' + st.id, x: norm(st.para + ' ' + st.title + ' ' + st.merk.join(' ') + ' ' + (st.hinweis || '')) };
       }));
     }
@@ -334,6 +344,8 @@
     sec = sec || 'Überblick';
     var h = nav('Spezialrecht', '#/sp') + '<div class="htitle">' + icon(t.icon, t.color, 34) + '<span class="t">' + esc(t.name) + '</span><span class="cnt' + (t.scope === 'Bayern' ? ' by' : '') + '">' + esc(t.scope) + '</span></div>' +
       '<div class="chipbar">' + SPCH.map(function (c) { return '<button class="' + (c === sec ? 'on' : '') + '" data-sec="' + c + '">' + c + '</button>'; }).join('') + '</div>';
+    var tsk = { tuning: 'tuning-skript', spiel: 'gluecksspiel-skript' }[id];
+    if (tsk) h += '<div class="btnrow" style="margin-top:0"><button class="btn ghost" data-go="#/skript/' + tsk + '">Skript lesen (Schulungsunterlage)' + newTag('#/skripte') + '</button></div>';
     if (id === 'waffen') h += '<div class="btnrow" style="margin-top:0"><button class="btn" data-go="#/waffen">Waffenrecht-Hilfe starten' + newTag('#/waffen') + '</button></div>';
     if (sec === 'Überblick') {
       h += '<div class="readcard"><div class="rch">In 30 Sekunden</div>' + esc(t.kurz) + '<div class="rcref">' + esc(t.kurzref) + '</div></div>' +
@@ -381,8 +393,9 @@
     var helpers = [['#/kontrolle', 'Verkehrskontrolle', 'Schritt für Schritt'], ['#/waffen', 'Waffenrecht-Hilfe', 'Einstufung per Fragen'], ['#/rechner/punkte', 'Punkte-Assistent', 'Maßnahmen nach § 4 StVG']];
     var h = '<div class="big"><div class="bigtitle">Mehr</div></div><div class="grp">Hilfen</div><div class="list">' +
       helpers.map(function (x) { return '<button class="lk" data-go="' + x[0] + '"><div>' + esc(x[1]) + newTag(x[0]) + '<small>' + esc(x[2]) + '</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>' +
+      '<div class="grp">Schulungsunterlagen</div><div class="list"><button class="lk" data-go="#/skripte"><div>Skripte Tuning &amp; Glücksspiel' + newTag('#/skripte') + '<small>' + D.skr.length + ' Skripte zum Lesen, mit Prüfhinweisen</small></div><span class="chev">' + UI.CHEV + '</span></button></div>' +
       '<div class="grp">Checklisten</div><div class="list">' +
-      D.check.map(function (c) { return '<button class="lk" data-go="#/check/' + c.id + '"><div>' + esc(c.n) + '<small>' + c.items.length + ' Punkte</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>' +
+      D.check.map(function (c) { return '<button class="lk" data-go="#/check/' + c.id + '"><div>' + esc(c.n) + newTag('#/check/' + c.id) + '<small>' + c.items.filter(function (it) { return it[1] !== '#'; }).length + ' Punkte</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>' +
       '<div class="grp">Einstellungen</div><div class="list"><button class="lk" id="dm"><div>Dunkelmodus<small>' + (LS.get('theme', 'auto') === 'auto' ? 'folgt dem iPhone' : 'manuell') + '</small></div><span class="toggle' + (dark ? ' on' : '') + '"></span></button>' +
       '<button class="lk" id="auto"><div>Wie iPhone-Einstellung</div><span class="toggle' + (LS.get('theme', 'auto') === 'auto' ? ' on' : '') + '"></span></button></div>' +
       '<div class="grp">Schriftgröße</div><div class="seg" id="fsz">' + ['Normal', 'Groß', 'Sehr groß'].map(function (l, i) { return '<button data-fs="' + i + '" class="' + (LS.get('fs', 0) === i ? 'on' : '') + '">' + l + '</button>'; }).join('') + '</div>' +
@@ -404,20 +417,79 @@
       if (t) { c = { id: id, n: t.name + ' – Kontrolle', items: t.kontrolle }; back = [t.name, '#/sp/' + t.id + '/Kontrolle']; }
     }
     if (!c) return vMehr();
+    if (c.skr) back = ['Unterlagen', '#/skripte'];
+    var isH = function (it) { return it[1] === '#'; }, total = c.items.filter(function (it) { return !isH(it); }).length;
     var key = 'ck_' + id, st = LS.get(key, {});
     function draw() {
-      var done = c.items.filter(function (_, i) { return st[i]; }).length;
-      $view.innerHTML = nav(back[0], back[1]) + '<div class="htitle"><span class="t">' + esc(c.n) + '</span><span class="cnt">' + done + '/' + c.items.length + '</span></div>' +
-        '<div class="prog"><i style="width:' + Math.round(100 * done / c.items.length) + '%"></i></div><div class="list">' +
-        c.items.map(function (it, i) { return '<button class="ck' + (st[i] ? ' on' : '') + '" data-i="' + i + '"><i></i><div><span class="ckt">' + esc(it[0]) + '</span><small>' + esc(it[1]) + '</small></div></button>'; }).join('') + '</div>' +
+      var done = c.items.filter(function (it, i) { return !isH(it) && st[i]; }).length;
+      $view.innerHTML = nav(back[0], back[1]) + '<div class="htitle"><span class="t">' + esc(c.n) + '</span><span class="cnt">' + done + '/' + total + '</span></div>' +
+        '<div class="prog"><i style="width:' + Math.round(100 * done / total) + '%"></i></div>' + (c.skr ? '<div class="btnrow" style="margin-top:0"><button class="btn ghost" data-go="#/skript/' + c.skr + '">Skript dazu lesen</button></div>' : '') + '<div class="list">' +
+        c.items.map(function (it, i) { if (isH(it)) return '<div class="ckh">' + esc(it[0]) + '</div>'; return '<button class="ck' + (st[i] ? ' on' : '') + '" data-i="' + i + '"><i></i><div><span class="ckt">' + esc(it[0]) + '</span><small>' + esc(it[1]) + '</small></div></button>'; }).join('') + '</div>' +
         '<div class="btnrow"><button class="btn" id="cpck">Als Text kopieren</button></div><div class="btnrow"><button class="btn ghost" id="rs">Neue Kontrolle (zurücksetzen)</button></div><div class="foot">Häkchen bleiben nur auf diesem Gerät gespeichert. Keine personenbezogenen Daten eingeben.</div>';
       $view.querySelectorAll('.ck').forEach(function (b) { b.addEventListener('click', function () { var i = b.getAttribute('data-i'); st[i] = !st[i]; LS.set(key, st); draw(); }); });
       document.getElementById('rs').addEventListener('click', function () { st = {}; LS.set(key, st); draw(); });
       document.getElementById('cpck').addEventListener('click', function () {
-        copyText([c.n + ' (StreifenKompass ' + D.version + ')'].concat(c.items.map(function (it, i) { return (st[i] ? '☑ ' : '☐ ') + it[0] + ' (' + it[1] + ')'; })).join('\n'), 'Checkliste kopiert');
+        copyText([c.n + ' (StreifenKompass ' + D.version + ')'].concat(c.items.map(function (it, i) { return isH(it) ? '\n' + it[0] : (st[i] ? '☑ ' : '☐ ') + it[0] + ' (' + it[1] + ')'; })).join('\n'), 'Checkliste kopiert');
       });
     }
     draw();
+  }
+
+  // ---------- Schulungsunterlagen (v1.3.5)
+  var SKR_GRP = ['Tuning', 'Glücksspiel'];
+  function skrText(x) {
+    return esc(x).replace(/TB (\d{6})/g, function (m, nr) { return TB[nr] ? '<a class="tbl" href="#/tb/' + nr + '">TB ' + nr + '</a>' : m; });
+  }
+  function vSkripte() {
+    var h = nav('Mehr', '#/mehr') + '<div class="htitle"><span class="t">Schulungsunterlagen</span><span class="cnt">' + D.skr.length + '</span></div>' +
+      '<div class="hint"><b>Skripte der PI Füssen</b>Zum Nachlesen in Ruhe. Jedes Skript zeigt oben, was gegen Gesetz bzw. KBA-Datenbank geprüft wurde und wo die App korrigiert hat.</div>';
+    SKR_GRP.forEach(function (g) {
+      var ss = D.skr.filter(function (s) { return s.thema === g; });
+      var cs = D.check.filter(function (c) { return c.skr && ss.some(function (s) { return s.id === c.skr; }); });
+      h += '<div class="grp">' + esc(g) + '</div><div class="list">' +
+        ss.map(function (s) { return '<button class="lk" data-go="#/skript/' + s.id + '"><div>' + esc(s.title) + '<small>' + esc(s.art) + ' · ' + s.seiten + ' Seiten' + (s.pruef.korr.length ? ' · ' + s.pruef.korr.length + ' Korrektur' + (s.pruef.korr.length > 1 ? 'en' : '') : '') + '</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') +
+        cs.map(function (c) { return '<button class="lk" data-go="#/check/' + c.id + '"><div>Checkliste: ' + esc(c.n.replace(/ \(Skript.*\)$/, '')) + newTag('#/check/' + c.id) + '<small>' + c.items.filter(function (it) { return it[1] !== '#'; }).length + ' Punkte zum Abhaken</small></div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>';
+    });
+    $view.innerHTML = h + footer();
+  }
+  function skrBlock(b, hi) {
+    switch (b[0]) {
+      case 'h': return '<h2 class="sk-h" id="skh' + hi + '">' + esc(b[1]) + '</h2>';
+      case 'h3': return '<h3 class="sk-h3">' + esc(b[1]) + '</h3>';
+      case 'p': return '<p class="sk-p">' + skrText(b[1]) + '</p>';
+      case 'ul': return '<ul class="sk-ul">' + b[1].map(function (x) { return '<li>' + skrText(x) + '</li>'; }).join('') + '</ul>';
+      case 'ol': return '<ol class="sk-ol">' + b[1].map(function (x) { return '<li>' + skrText(x) + '</li>'; }).join('') + '</ol>';
+      case 't': return '<div class="sk-tw"><table class="sk-t"><thead><tr>' + b[1].map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        b[2].map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + skrText(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+      case 'box': return '<div class="sk-box ' + b[1] + '"><b>' + esc(b[2]) + '</b>' + skrText(b[3]) + '</div>';
+      case 'check': return '<div class="btnrow"><button class="btn" data-go="#/check/' + b[1] + '">' + esc(b[2]) + '</button></div>';
+    }
+    return '';
+  }
+  function vSkript(id, sec) {
+    var s = D.skr.filter(function (x) { return x.id === id; })[0]; if (!s) return vSkripte();
+    var heads = s.blocks.filter(function (b) { return b[0] === 'h'; });
+    var hi = 0, pr = s.pruef;
+    function plist(cls, title, arr) {
+      return arr.length ? '<div class="sk-pg ' + cls + '"><div class="sk-pgt">' + title + '</div><ul>' + arr.map(function (x) { return '<li>' + skrText(x) + '</li>'; }).join('') + '</ul></div>' : '';
+    }
+    var h = nav('Unterlagen', '#/skripte') +
+      '<div class="sk-head"><div class="sk-kind">' + esc(s.thema) + ' · ' + esc(s.art) + '</div><div class="sk-title">' + esc(s.title) + '</div><div class="sk-sub">' + esc(s.sub) + '</div>' +
+      '<div class="sk-meta">Stand: ' + esc(s.stand) + '</div></div>' +
+      '<details class="sk-pruef"' + (pr.korr.length ? ' open' : '') + '><summary>Prüfhinweise der App<span>' + pr.korr.length + ' korrigiert · ' + pr.offen.length + ' offen</span></summary>' +
+      plist('korr', 'Korrigiert', pr.korr) + plist('offen', 'Nicht amtlich geprüft', pr.offen) + plist('ok', 'Geprüft (Gesetzestext / KBA)', pr.ok) +
+      '<div class="sk-pnote">Geprüft am 25.12.2026 gegen gesetze-im-internet.de, gesetze-bayern.de und die KBA-Datenbank. Korrekturen sind im Text orange markiert.</div></details>' +
+      '<details class="sk-toc"' + (sec == null ? ' open' : '') + '><summary>Inhalt<span>' + heads.length + ' Kapitel</span></summary><div class="list">' +
+      heads.map(function (b, i) { return '<button class="lk sk-tl" data-h="' + i + '"><div>' + esc(b[1]) + '</div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div></details>' +
+      '<div class="sk-body">' + s.blocks.map(function (b) { return skrBlock(b, b[0] === 'h' ? hi++ : hi); }).join('') + '</div>';
+    if (s.links.length) h += '<div class="grp">Passt dazu</div><div class="list">' + s.links.map(function (l) { return '<button class="lk" data-go="' + l[1] + '"><div>' + esc(l[0]) + '</div><span class="chev">' + UI.CHEV + '</span></button>'; }).join('') + '</div>';
+    h += '<div class="btnrow"><button class="btn ghost" id="sktop">Nach oben</button></div>' +
+      '<div class="foot">Quelle: ' + esc(s.herkunft) + ' (' + s.seiten + ' Seiten, Stand ' + esc(s.stand) + '). Für die App aufbereitet und geprüft. Maßgeblich sind die amtlichen Texte und Weisungen.</div>' + footer();
+    $view.innerHTML = h;
+    function goH(i) { var el = document.getElementById('skh' + i); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - 60); }
+    $view.querySelectorAll('.sk-tl').forEach(function (b) { b.addEventListener('click', function () { goH(+b.getAttribute('data-h')); }); });
+    document.getElementById('sktop').addEventListener('click', function () { window.scrollTo(0, 0); });
+    if (sec != null) setTimeout(function () { goH(+sec); }, 30);
   }
   function vRechtsstand() {
     var h = nav('Mehr', '#/mehr') + '<div class="htitle"><span class="t">Rechtsstand &amp; Quellen</span></div>' +
@@ -708,6 +780,8 @@
     else if (p[0] === 'sp') { tab = 'Spezialrecht'; p[1] ? vSp(p[1], p[2]) : vSpList(); }
     else if (p[0] === 'kp') { tab = 'Spezialrecht'; vSp(p[1]); }
     else if (p[0] === 'check') { tab = 'Mehr'; vCheck(p[1]); }
+    else if (p[0] === 'skripte') { tab = 'Mehr'; vSkripte(); }
+    else if (p[0] === 'skript') { tab = 'Mehr'; vSkript(p[1], p[2]); }
     else if (p[0] === 'mehr') { tab = 'Mehr'; vMehr(); }
     else if (p[0] === 'rechtsstand') { tab = 'Mehr'; vRechtsstand(); }
     else if (p[0] === 'hilfe') { tab = 'Mehr'; vHilfe(); }
